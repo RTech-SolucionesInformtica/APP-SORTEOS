@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gran Rifa de Productos Avon</title>
+<meta name="claude:search" content="Rifa online de productos Avon. Se eligen números del 00 al 99 y se reservan por WhatsApp. Incluye panel del organizador para marcar vendidos y sortear.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#fdf6f8;--card:#fff;--tx:#2b1520;--mu:#7a5c69;--ac:#b0165a;--on:#fff;--ln:#ecd5de}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#170d12;--card:#241520;--tx:#f8eaf0;--mu:#c2a3b1;--ac:#ff6aa8;--on:#25000f;--ln:#47293a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#170d12;--card:#241520;--tx:#f8eaf0;--mu:#c2a3b1;--ac:#ff6aa8;--on:#25000f;--ln:#47293a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:16px}
+h1{font:700 2.1rem/1.1 Georgia,serif;color:var(--ac);margin:8px 0}
+h2{font-size:1.1rem;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:16px;margin:12px 0}
+.mu{color:var(--mu);font-size:.9rem}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px}
+button,input{font:inherit;border-radius:10px;border:1px solid var(--ln);background:var(--card);color:var(--tx);padding:9px}
+button{cursor:pointer}
+button[aria-pressed=true],.main{background:var(--ac);color:var(--on);border-color:var(--ac);font-weight:700}
+button:disabled{opacity:.3;text-decoration:line-through}
+input{width:100%;margin:6px 0}
+table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{border-bottom:1px solid var(--ln);padding:6px;text-align:left}
+#grid button.pag{background:#15803d;border-color:#15803d;color:#fff;opacity:1;text-decoration:none;font-weight:700}
+.main{display:block;width:100%;text-align:center;text-decoration:none;padding:12px;border-radius:10px;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Gran Rifa<br>Productos Avon</h1>
+<p id="info" class="mu"></p>
+<section><h2>Premios</h2><ol id="premios"></ol></section>
+<section><h2>Elegí tus números</h2><p class="mu">Los tachados ya están vendidos.</p><div id="grid"></div></section>
+<section>
+<h2>Tu reserva</h2>
+<p id="res" aria-live="polite"></p>
+<input id="nom" placeholder="Nombre y apellido" autocomplete="name">
+<a id="wa" class="main" target="_blank" rel="noopener" href="#">Reservar por WhatsApp</a>
+<button id="copy" class="main">Copiar mensaje</button>
+<p id="pago" class="mu"></p>
+</section>
+<section id="org" hidden>
+<h2>Panel del organizador</h2>
+<p id="sync" class="mu">Datos guardados solo en este dispositivo.</p>
+<p class="mu">Escribí el número o elegilo arriba. Se guarda solo en este dispositivo.</p>
+<input id="lib" placeholder="Número (ej: 33 o 5, 12)" inputmode="text">
+<input id="comp" placeholder="Nombre del comprador">
+<input id="tel" placeholder="Teléfono" inputmode="tel">
+<button id="vender">Reservar (debe)</button>
+<button id="pagado">✓ Pagado</button>
+<button id="liberar">Liberar</button>
+<p id="lista" class="mu"></p>
+<button id="ver" class="main">Ver participantes</button>
+<div id="tabla" hidden style="overflow-x:auto;margin-top:8px"></div>
+<button id="excel" class="main">Descargar Excel de participantes</button>
+<button id="txt" class="main">Descargar TXT de participantes</button>
+<button id="img" class="main">Descargar grilla para compartir (imagen)</button>
+<button id="sortear" class="main">Sortear ganadores</button>
+<p id="gan" aria-live="polite"></p>
+</section>
+<p class="mu" style="text-align:center"><button id="tog">Soy el organizador</button></p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+// ===== DATOS DE LA RIFA: editar acá =====
+const CFG={
+ whatsapp:"5493813399196",
+ precio:2000,
+ fecha:"A confirmar",
+ alias:"john.mp.tuc",
+ premios:["Set de perfume Avon","Kit de cuidado facial","Set de maquillaje"],
+ vendidos:[] // ej: [7,23,45]
+};
+const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,"0");
+let ventas={};try{ventas=JSON.parse(localStorage.getItem("ventas"))||{}}catch(e){}
+const sel=new Set();
+const dato=n=>{const v=ventas[n];return typeof v==="string"?{c:v,t:"",p:false}:v||{c:"",t:"",p:false}};
+const vendido=n=>CFG.vendidos.includes(n)||n in ventas;
+const msg=()=>`¡Hola! Soy ${$("nom").value.trim()||"(nombre)"}. Quiero reservar de la rifa Avon los números: ${[...sel].sort((a,b)=>a-b).map(pad).join(", ")}. Total: $${(sel.size*CFG.precio).toLocaleString("es-AR")}`;
+function tabla(){
+ const nums=[...new Set([...CFG.vendidos,...Object.keys(ventas).map(Number)])].sort((a,b)=>a-b);
+ const t=document.createElement("table");
+ const fila=(vals,tag)=>{const tr=t.insertRow();vals.forEach(v=>tr.append(Object.assign(document.createElement(tag),{textContent:v})))};
+ fila(["N°","Nombre","Teléfono","Estado"],"th");
+ nums.forEach(n=>{const d=dato(n);fila([pad(n),d.c||"Sin datos",d.t||"-",d.p?"Pagado":"Debe"],"td")});
+ $("tabla").replaceChildren(nums.length?t:"Todavía no hay participantes.")
+}
+function draw(){
+ $("grid").replaceChildren(...Array.from({length:100},(_,n)=>{
+  const b=document.createElement("button");const pg=dato(n).p,org=!$("org").hidden;
+  b.textContent=pad(n)+(pg?"✓":"");b.disabled=vendido(n)&&!(org||pg);
+  if(pg)b.className="pag";else if(vendido(n))b.style.textDecoration="line-through",b.style.opacity=".45";
+  b.setAttribute("aria-pressed",sel.has(n));
+  b.onclick=()=>{
+   if(vendido(n)){if(!$("org").hidden&&(!enNube||listo)){ventas[n]={...dato(n),p:!dato(n).p};save()}return}
+   sel.has(n)?sel.delete(n):sel.add(n);b.setAttribute("aria-pressed",sel.has(n));sum()};
+  return b}));
+ $("lista").textContent=Object.entries(ventas).map(([n])=>pad(+n)+" "+dato(n).c+" "+dato(n).t+(dato(n).p?" (pagado)":" (debe)")).join(" · ")||"Sin ventas marcadas.";
+ tabla();sum()
+}
+function sum(){
+ $("res").textContent=sel.size?`${sel.size} número(s): $${(sel.size*CFG.precio).toLocaleString("es-AR")}`:"Todavía no elegiste números.";
+ $("wa").href=`https://wa.me/${CFG.whatsapp}?text=${encodeURIComponent(msg())}`
+}
+let col=null,enNube=false,listo=false,remoto={};
+const save=()=>{
+ if(!enNube){try{localStorage.setItem("ventas",JSON.stringify(ventas))}catch(e){}}
+ else if(listo){
+  const fallo=()=>$("sync").textContent="⚠ No se pudo guardar. Revisá internet y volvé a intentar.";
+  for(const n in ventas){const j=JSON.stringify(ventas[n]);if(remoto[n]!==j){remoto[n]=j;col.doc(n).set({...dato(n)}).catch(fallo)}}
+  for(const n in remoto)if(!(n in ventas)){delete remoto[n];col.doc(n).delete().catch(fallo)}
+ }
+ draw()};
+async function nube(){
+ if(!window.claude?.use)return;
+ enNube=true;listo=false;ventas={};$("sync").textContent="Conectando con la nube…";draw();
+ const [db,user]=await Promise.all([claude.use("db"),claude.use("user")]);
+ const sinNube=()=>$("sync").textContent="⚠ Sin conexión con la nube. Iniciá sesión en Claude y recargá.";
+ if(!db||!user)return sinNube();
+ col=db.collection("data/users/"+await user.id());
+ col.onSnapshot(sn=>{
+  ventas={};remoto={};sn.docs.forEach(d=>{ventas[d.id]={...d.data()};remoto[d.id]=JSON.stringify(ventas[d.id])});
+  listo=true;$("sync").textContent="☁ Sincronizado en tus dispositivos.";draw()
+ },sinNube)
+}
+async function bajar(blob,nombre){
+ if(window.claude?.use){
+  const d=await claude.use("downloads");
+  if(d)try{await d.save({filename:nombre,data:blob})}catch(e){$("gan").textContent="No se descargó el archivo."}
+  return}
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nombre;a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+$("nom").oninput=sum;
+$("wa").onclick=e=>{if(!sel.size){e.preventDefault();$("res").textContent="Elegí al menos un número."}};
+$("copy").onclick=()=>{navigator.clipboard?.writeText(msg()).then(()=>$("copy").textContent="Copiado ✓",()=>$("res").textContent=msg())};
+const elegidos=()=>[...new Set([...sel,...($("lib").value.match(/\d+/g)||[]).map(Number)])].filter(n=>n<100);
+const aviso=t=>$("gan").textContent=t;
+function cargar(pagado){
+ if(enNube&&!listo){aviso("Esperá a que termine de conectar.");return}
+ const nums=elegidos(),nom=$("comp").value.trim(),tel=$("tel").value.trim(),ok=[],ocupados=[];
+ if(!nums.length){aviso("Escribí un número del 00 al 99.");return}
+ nums.forEach(n=>{const d=dato(n);
+  if(d.c&&nom&&d.c!==nom){ocupados.push(pad(n));return}
+  ventas[n]={c:nom||d.c||"Sin nombre",t:tel||d.t,p:pagado};ok.push(pad(n))});
+ sel.clear();$("lib").value=$("comp").value=$("tel").value="";save();
+ aviso((ok.length?(pagado?"Pagado: ":"Reservado: ")+ok.join(", ")+". ":"")+(ocupados.length?"Ya es de otra persona: "+ocupados.join(", "):""))
+}
+$("vender").onclick=()=>cargar(false);
+$("pagado").onclick=()=>cargar(true);
+$("liberar").onclick=()=>{if(enNube&&!listo){aviso("Esperá a que termine de conectar.");return}
+ const nums=elegidos();if(!nums.length){aviso("Escribí el número a liberar.");return}
+ nums.forEach(n=>delete ventas[n]);sel.clear();$("lib").value="";save();aviso("Liberado: "+nums.map(pad).join(", "))};
+$("sortear").onclick=()=>{
+ const pool=[...new Set([...CFG.vendidos,...Object.keys(ventas).map(Number)])];
+ if(!pool.length){$("gan").textContent="No hay números vendidos.";return}
+ const out=CFG.premios.slice(0,pool.length).map((p,i)=>{
+  const r=crypto.getRandomValues(new Uint32Array(1))[0]%pool.length,[n]=pool.splice(r,1);
+  return `${i+1}° ${p}: ${pad(n)} ${dato(n).c}`});
+ $("gan").style.whiteSpace="pre-line";$("gan").textContent=out.join("\n")
+};
+$("excel").onclick=()=>{
+ if(!window.XLSX){$("gan").textContent="Para generar el Excel necesitás conexión a internet.";return}
+ const nums=[...new Set([...CFG.vendidos,...Object.keys(ventas).map(Number)])].sort((a,b)=>a-b);
+ const filas=nums.map(n=>{const d=dato(n);return[pad(n),d.c,d.t,d.p?"Sí":"No",d.p?CFG.precio:0]});
+ const h=XLSX.utils.aoa_to_sheet([["Número","Nombre y apellido","Teléfono","Pagado","Cobrado ($)"],...filas]);
+ h["!cols"]=[{wch:9},{wch:30},{wch:18},{wch:9},{wch:13}];
+ const libro=XLSX.utils.book_new();XLSX.utils.book_append_sheet(libro,h,"Participantes");
+ bajar(new Blob([XLSX.write(libro,{bookType:"xlsx",type:"array"})]),"participantes-rifa-avon.xlsx")
+};
+$("txt").onclick=()=>{
+ const nums=[...new Set([...CFG.vendidos,...Object.keys(ventas).map(Number)])].sort((a,b)=>a-b);
+ const lineas=nums.map(n=>{const d=dato(n);return `${pad(n)} - ${d.c||"Sin datos"} - ${d.t||"sin teléfono"} - ${d.p?"PAGADO":"DEBE"}`});
+ const texto=["RIFA DE PRODUCTOS AVON","",...lineas,"",`Vendidos o reservados: ${nums.length}`,`Cobrado: $${(nums.filter(n=>dato(n).p).length*CFG.precio).toLocaleString("es-AR")}`].join("\r\n");
+ bajar(new Blob(["\ufeff"+texto],{type:"text/plain;charset=utf-8"}),"participantes-rifa-avon.txt")
+};
+$("img").onclick=()=>{
+ const c=document.createElement("canvas");c.width=1080;c.height=1620;
+ const x=c.getContext("2d");
+ const t=(txt,px,py,tam,color="#2b1520",peso="400")=>{x.fillStyle=color;x.font=`${peso} ${tam}px system-ui,sans-serif`;x.textAlign="center";x.textBaseline="middle";x.fillText(txt,px,py,1000)};
+ x.fillStyle="#fdf6f8";x.fillRect(0,0,1080,1620);
+ t("Gran Rifa de Productos Avon",540,80,60,"#b0165a","700");
+ t(`$${CFG.precio.toLocaleString("es-AR")} por número · Sorteo: ${CFG.fecha}`,540,160,36);
+ CFG.premios.forEach((p,i)=>t(`${i+1}° premio: ${p}`,540,230+i*48,34));
+ for(let n=0;n<100;n++){
+  const px=45+(n%10)*100,py=390+Math.floor(n/10)*100,v=vendido(n);
+  x.fillStyle=v?"#b0165a":"#fff";x.fillRect(px,py,90,90);
+  x.strokeStyle="#b0165a";x.lineWidth=3;x.strokeRect(px,py,90,90);
+  if(v){x.strokeStyle="#fff";x.lineWidth=10;x.lineCap="round";x.beginPath();x.moveTo(px+24,py+24);x.lineTo(px+66,py+66);x.moveTo(px+66,py+24);x.lineTo(px+24,py+66);x.stroke()}
+  else t(pad(n),px+45,py+47,36,"#2b1520","700");
+ }
+ t("Los números con ✕ ya están ocupados",540,1430,32,"#7a5c69");
+ t(`Alias: ${CFG.alias}`,540,1495,42,"#2b1520","700");
+ t(`Reservá por WhatsApp: +${CFG.whatsapp}`,540,1565,42,"#b0165a","700");
+ c.toBlob(b=>bajar(b,"grilla-rifa-avon.png"))
+};
+$("ver").onclick=()=>{$("tabla").hidden=!$("tabla").hidden;$("ver").textContent=$("tabla").hidden?"Ver participantes":"Ocultar participantes"};
+$("tog").onclick=()=>{$("org").hidden=!$("org").hidden;draw()};
+$("info").textContent=`$${CFG.precio.toLocaleString("es-AR")} por número · Sorteo: ${CFG.fecha}`;
+$("pago").textContent=`Alias para transferir: ${CFG.alias}. El número queda confirmado al recibir el pago.`;
+$("premios").append(...CFG.premios.map(p=>Object.assign(document.createElement("li"),{textContent:p})));
+draw();
+nube();
+</script>
+</body>
+</html>
